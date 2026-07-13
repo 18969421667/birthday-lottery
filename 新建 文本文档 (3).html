@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生辰喜乐·礼遇相伴 - 季度生日专属抽奖</title>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+<!-- 新增：Excel解析库，用于导入白名单 -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:"Microsoft Yahei",sans-serif;}
+body{background:#f5f7fa;padding:20px;}
+.box{max-width:750px;margin:0 auto;background:#fff;border-radius:16px;padding:24px;box-shadow:0 2px 12px rgba(0,0,0,0.08);}
+h1{text-align:center;color:#333;font-size:22px;margin-bottom:16px;}
+h3{font-size:16px;color:#333;margin:18px 0 10px;}
+.desc{color:#666;font-size:14px;text-align:center;margin-bottom:24px;line-height:1.6;}
+.rule{background:#f9fafc;padding:12px;border-radius:8px;margin-bottom:20px;font-size:13px;color:#555;line-height:1.7;}
+.lottery-box{width:100%;height:220px;background:linear-gradient(135deg,#409eff,#66b1ff);border-radius:12px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:28px;font-weight:bold;margin-bottom:20px;overflow:hidden;}
+.btn{display:block;width:100%;height:50px;color:#fff;border:none;border-radius:8px;font-size:16px;cursor:pointer;margin-bottom:14px;}
+.btn-primary{background:#409eff;}
+.btn-success{background:#67c23a;}
+.btn-warning{background:#e6a23c;}
+.btn-danger{background:#f56c6c;}
+.btn:disabled{background:#cccccc;cursor:not-allowed;}
+.res{padding:16px;background:#f0f7ff;border-radius:8px;color:#333;text-align:center;font-size:16px;min-height:65px;line-height:1.8;margin-bottom:16px;}
+.pwd-area{margin-top:25px;padding-top:20px;border-top:1px dashed #dddddd;}
+.admin-wrap{margin-top:20px;border-top:1px solid #eee;padding-top:20px;display:none;}
+textarea{width:100%;height:110px;padding:10px;border:1px solid #ddd;border-radius:6px;margin-bottom:12px;resize:none;}
+input{width:100%;padding:10px;border:1px solid #ddd;border-radius:6px;margin-bottom:12px;}
+.tip{font-size:12px;color:#999;margin:4px 0 8px;}
+.table-wrap{max-height:320px;overflow:auto;border:1px solid #eee;border-radius:8px;margin:12px 0;}
+table{width:100%;border-collapse:collapse;font-size:13px;}
+th,td{border:1px solid #eee;padding:9px;text-align:center;}
+th{background:#f5f7fa;}
+.row-flex{display:flex;gap:10px;margin-bottom:10px;}
+.row-flex input{flex:1;margin-bottom:0;}
+#qrCodeBox{text-align:center;margin:15px 0;}
+canvas{border:1px solid #eee;padding:8px;border-radius:8px;}
+.file-label{display:inline-block;padding:10px 16px;background:#909399;color:#fff;border-radius:6px;cursor:pointer;margin-bottom:12px;font-size:14px;}
+.file-label:hover{background:#7d8085;}
+#excelFile{display:none;}
+</style>
+</head>
+<body>
+<div class="box">
+    <h1>生辰喜乐·礼遇相伴</h1>
+    <p class="desc">公司季度员工生日专属抽奖 | 随机抽取礼品，非百分百中奖</p>
+
+    <div class="rule">
+        <strong>活动须知：</strong><br/>
+        1. 仅限本季度登记在册生日员工参与，每人本季度仅可抽奖1次<br/>
+        2. 本次抽奖为随机抽取礼品，并非100%中奖，未中奖无礼品发放<br/>
+        3. 中奖奖项后续将择优安排线下送上生日祝福
+    </div>
+
+    <div class="lottery-box" id="lotteryBox">点击下方按钮抽奖</div>
+    <button class="btn btn-primary" id="lotteryBtn" disabled>请先验证工号</button>
+    <div class="res" id="resText">等待抽奖结果...</div>
+
+    <!-- 员工仅可见区域 -->
+    <div>
+        <h3>员工抽奖入口</h3>
+        <p class="tip">填写本人工号完成身份校验后方可参与抽奖</p>
+        <input type="text" id="staffCode" placeholder="请输入个人工号">
+        <button class="btn btn-warning" onclick="verifyStaff()">验证身份并解锁抽奖</button>
+    </div>
+
+    <!-- 管理员密码入口 -->
+    <div class="pwd-area">
+        <h3>管理员后台入口</h3>
+        <p class="tip">仅行政/人力管理人员使用，普通员工无需操作</p>
+        <input type="password" id="adminPwd" placeholder="输入管理员密码">
+        <button class="btn btn-danger" onclick="unlockAdminPanel()">解锁后台配置面板</button>
+    </div>
+
+    <!-- 管理员专属后台（密码解锁才显示） -->
+    <div class="admin-wrap" id="adminPanel">
+        <h3>一、奖项自定义编辑（名称+可抽取总数量）</h3>
+        <div class="row-flex">
+            <input id="prizeName1" placeholder="第一档奖项名称">
+            <input type="number" id="prizeNum1" min="0" placeholder="可发放总数量">
+        </div>
+        <div class="row-flex">
+            <input id="prizeName2" placeholder="第二档奖项名称">
+            <input type="number" id="prizeNum2" min="0" placeholder="可发放总数量">
+        </div>
+        <div class="row-flex">
+            <input id="prizeName3" placeholder="第三档奖项名称">
+            <input type="number" id="prizeNum3" min="0" placeholder="可发放总数量">
+        </div>
+        <button class="btn btn-success" onclick="savePrizeSetting()">保存奖项配置并立即生效</button>
+
+        <h3>二、录入本季度生日员工白名单</h3>
+        <p class="tip">方式1：上传Excel一键导入（要求：第一列姓名，第二列工号，第一行为表头）</p>
+        <label class="file-label" for="excelFile">选择Excel文件导入白名单</label>
+        <input type="file" id="excelFile" accept=".xlsx,.xls" onchange="importExcelWhiteList(event)">
+        
+        <p class="tip">方式2：手动粘贴编辑（格式：一行一条 姓名,工号）</p>
+        <textarea id="whiteListText" placeholder="示例：
+张三,S001
+李四,S002"></textarea>
+        <button class="btn btn-success" onclick="saveWhiteList()">保存本季度参与名单</button>
+
+        <h3>三、生成访问二维码（截图即可保存下发）</h3>
+        <button class="btn btn-primary" onclick="createQrCode()">生成本页面扫码二维码</button>
+        <div id="qrCodeBox"></div>
+
+        <h3>四、数据台账管理</h3>
+        <button class="btn btn-primary" onclick="showAllRecord()">查看全部中奖明细</button>
+        <button class="btn btn-success" onclick="exportRecordExcel()">导出Excel台账归档</button>
+        <button class="btn btn-danger" onclick="resetSeasonData()">季度结束清空全部数据重置</button>
+
+        <div class="table-wrap" id="recordTableBox" style="display:none;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>姓名</th>
+                        <th>员工工号</th>
+                        <th>抽奖结果</th>
+                        <th>抽奖时间</th>
+                    </tr>
+                </thead>
+                <tbody id="recordTbody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+// ========= 管理员密码 可自行修改这里的字符串 =========
+const ADMIN_PASSWORD = "admin888";
+
+// 初始化奖项默认配置（取消兜底必中奖项）
+let prizeList = [
+    {name:"生辰锦鲤大奖",total:10,type:"top"},
+    {name:"生日幸运好礼",total:30,type:"second"},
+    {name:"生辰暖心佳礼",total:40,type:"third"}
+];
+
+// 本地存储键名（季度独立数据）
+const KEY_DATA = "season_draw_record";
+const KEY_USED = "season_prize_used";
+const KEY_WHITELIST = "season_white_list";
+const KEY_PRIZESET = "season_prize_custom_set";
+
+// 读取本地缓存数据
+if(!localStorage.getItem(KEY_DATA)) localStorage.setItem(KEY_DATA,JSON.stringify([]));
+if(!localStorage.getItem(KEY_USED)) localStorage.setItem(KEY_USED,JSON.stringify({top:0,second:0,third:0}));
+if(!localStorage.getItem(KEY_WHITELIST)) localStorage.setItem(KEY_WHITELIST,JSON.stringify([]));
+
+// 读取上次自定义的奖项配置
+if(localStorage.getItem(KEY_PRIZESET)){
+    prizeList = JSON.parse(localStorage.getItem(KEY_PRIZESET));
+}
+
+let usedCount = JSON.parse(localStorage.getItem(KEY_USED));
+let whiteListArr = JSON.parse(localStorage.getItem(KEY_WHITELIST));
+let drawRecord = JSON.parse(localStorage.getItem(KEY_DATA));
+let alreadyDrawStaff = drawRecord.map(item => item.staffId);
+let currentLoginStaff = "";
+let currentUserName = "";
+
+// 页面加载回填奖项编辑框内容
+window.onload = function(){
+    document.getElementById("prizeName1").value = prizeList[0].name;
+    document.getElementById("prizeNum1").value = prizeList[0].total;
+    document.getElementById("prizeName2").value = prizeList[1].name;
+    document.getElementById("prizeNum2").value = prizeList[1].total;
+    document.getElementById("prizeName3").value = prizeList[2].name;
+    document.getElementById("prizeNum3").value = prizeList[2].total;
+}
+
+// 解锁管理员后台面板
+function unlockAdminPanel(){
+    let inputPwd = document.getElementById("adminPwd").value.trim();
+    if(inputPwd === ADMIN_PASSWORD){
+        document.getElementById("adminPanel").style.display = "block";
+        alert("密码正确，管理后台已解锁，可以编辑奖项、名单与数据");
+    }else{
+        alert("密码错误，无法进入管理后台");
+    }
+}
+
+// 生成页面二维码
+function createQrCode(){
+    let box = document.getElementById("qrCodeBox");
+    box.innerHTML = "";
+    QRCode.toCanvas(document.body.baseURI, { width: 220 }, function (error, canvas) {
+        if (error) console.error(error)
+        box.appendChild(canvas)
+        alert("二维码已生成，直接截图图片即可保存使用！");
+    })
+}
+
+// 保存自定义奖项名称+数量
+function savePrizeSetting(){
+    prizeList[0].name = document.getElementById("prizeName1").value.trim() || prizeList[0].name;
+    prizeList[0].total = Number(document.getElementById("prizeNum1").value) || 0;
+
+    prizeList[1].name = document.getElementById("prizeName2").value.trim() || prizeList[1].name;
+    prizeList[1].total = Number(document.getElementById("prizeNum2").value) || 0;
+
+    prizeList[2].name = document.getElementById("prizeName3").value.trim() || prizeList[2].name;
+    prizeList[2].total = Number(document.getElementById("prizeNum3").value) || 0;
+
+    localStorage.setItem(KEY_PRIZESET, JSON.stringify(prizeList));
+    alert("奖项名称与名额保存完成，抽奖规则实时生效！");
+}
+
+// ========= 新增：Excel导入白名单功能 =========
+function importExcelWhiteList(event){
+    let file = event.target.files[0];
+    if(!file) return;
+    
+    let reader = new FileReader();
+    reader.onload = function(e){
+        try {
+            let data = new Uint8Array(e.target.result);
+            let workbook = XLSX.read(data, {type: 'array'});
+            // 读取第一个工作表
+            let firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+            // 转换成二维数组，默认第一行是表头
+            let jsonData = XLSX.utils.sheet_to_json(firstSheet, {header: 1});
+            
+            let resultList = [];
+            // 从第2行开始遍历（跳过表头），取前两列：姓名、工号
+            for(let i = 1; i < jsonData.length; i++){
+                let row = jsonData[i];
+                if(!row || row.length < 2) continue; // 跳过空行
+                let name = String(row[0]).trim();
+                let staffId = String(row[1]).trim();
+                if(name && staffId){
+                    resultList.push(`${name},${staffId}`);
+                }
+            }
+            
+            if(resultList.length === 0){
+                alert("未读取到有效数据，请检查Excel格式：第一列姓名，第二列工号，第一行为表头");
+                return;
+            }
+            
+            // 填充到文本框，让用户确认后再保存
+            document.getElementById("whiteListText").value = resultList.join("\n");
+            alert(`成功读取 ${resultList.length} 条员工数据，请确认无误后点击「保存本季度参与名单」`);
+        } catch (err) {
+            console.error(err);
+            alert("Excel解析失败，请检查文件格式是否为.xlsx/.xls，或改用手动粘贴方式");
+        }
+    };
+    reader.readAsArrayBuffer(file);
+    // 清空input，允许重复选择同一个文件
+    event.target.value = "";
+}
+
+// 保存白名单参与人员
+function saveWhiteList(){
+    let text = document.getElementById("whiteListText").value.trim();
+    let arr = text.split("\n").filter(line => line.trim() !== "");
+    whiteListArr = arr;
+    localStorage.setItem(KEY_WHITELIST, JSON.stringify(whiteListArr));
+    alert(`白名单保存成功，本季度可参与人数：${arr.length}`);
+}
+
+// 员工工号校验
+function verifyStaff(){
+    let sid = document.getElementById("staffCode").value.trim();
+    if(!sid){
+        alert("请填写您的工号");
+        return;
+    }
+    let targetLine = null;
+    for(let line of whiteListArr){
+        if(line.includes(sid)){
+            targetLine = line;
+            break;
+        }
+    }
+    if(!targetLine){
+        alert("您不在本季度生日抽奖名单内，暂无参与权限");
+        document.getElementById("lotteryBtn").disabled = true;
+        currentLoginStaff = "";
+        currentUserName = "";
+        return;
+    }
+    let namePart = targetLine.split(",")[0].trim();
+    currentUserName = namePart;
+    currentLoginStaff = sid;
+
+    if(alreadyDrawStaff.includes(sid)){
+        alert("您本季度已经完成抽奖，不可重复参与");
+        document.getElementById("lotteryBtn").disabled = true;
+        return;
+    }
+    document.getElementById("lotteryBtn").disabled = false;
+    alert("身份核验通过，可以开始抽奖");
+}
+
+// 执行抽奖（非100%中奖）
+function startLottery(){
+    if(!currentLoginStaff){
+        alert("请先完成工号身份验证");
+        return;
+    }
+    if(alreadyDrawStaff.includes(currentLoginStaff)){
+        alert("本季度已抽奖，禁止重复操作");
+        return;
+    }
+    let boxDom = document.getElementById("lotteryBox");
+    let resDom = document.getElementById("resText");
+    let btnDom = document.getElementById("lotteryBtn");
+    btnDom.disabled = true;
+    boxDom.innerText = "抽奖进行中……";
+
+    setTimeout(()=>{
+        let resultText = "";
+        let isWin = false;
+
+        // 随机优先级抽奖，档位从高到低
+        let rand = Math.random();
+        if(usedCount.top < prizeList[0].total && rand < 0.15){
+            resultText = prizeList[0].name;
+            usedCount.top += 1;
+            isWin = true;
+        }else if(usedCount.second < prizeList[1].total && rand < 0.35){
+            resultText = prizeList[1].name;
+            usedCount.second += 1;
+            isWin = true;
+        }else if(usedCount.third < prizeList[2].total && rand < 0.6){
+            resultText = prizeList[2].name;
+            usedCount.third += 1;
+            isWin = true;
+        }else{
+            resultText = "未抽中礼品，感谢参与";
+        }
+
+        // 生成时间
+        let now = new Date();
+        let timeStr = `${now.getFullYear()}-${(now.getMonth()+1).toString().padStart(2,"0")}-${now.getDate().toString().padStart(2,"0")} ${now.getHours().toString().padStart(2,"0")}:${now.getMinutes().toString().padStart(2,"0")}`;
+        let singleRecord = {
+            name: currentUserName,
+            staffId: currentLoginStaff,
+            prizeName: resultText,
+            drawTime: timeStr
+        };
+        drawRecord.push(singleRecord);
+
+        // 持久化存储
+        localStorage.setItem(KEY_DATA, JSON.stringify(drawRecord));
+        localStorage.setItem(KEY_USED, JSON.stringify(usedCount));
+        alreadyDrawStaff.push(currentLoginStaff);
+
+        boxDom.innerText = "抽奖完毕";
+        if(isWin){
+            resDom.innerHTML = `🎉 恭喜您获得：<strong>${resultText}</strong>`;
+        }else{
+            resDom.innerHTML = `😔 ${resultText}`;
+        }
+    },1300);
+}
+document.getElementById("lotteryBtn").onclick = startLottery;
+
+// 查看全部中奖表格（新增姓名列）
+function showAllRecord(){
+    let tbody = document.getElementById("recordTbody");
+    tbody.innerHTML = "";
+    if(drawRecord.length === 0){
+        tbody.innerHTML = "<tr><td colspan='4'>本季度暂无任何抽奖记录</td></tr>";
+        document.getElementById("recordTableBox").style.display = "block";
+        return;
+    }
+    drawRecord.forEach(item=>{
+        let tr = document.createElement("tr");
+        tr.innerHTML = `<td>${item.name}</td><td>${item.staffId}</td><td>${item.prizeName}</td><td>${item.drawTime}</td>`;
+        tbody.appendChild(tr);
+    })
+    document.getElementById("recordTableBox").style.display = "block";
+}
+
+// 导出CSV台账（包含姓名）
+function exportRecordExcel(){
+    if(drawRecord.length === 0){
+        alert("暂无数据可以导出");
+        return;
+    }
+    let csvContent = "\uFEFF姓名,工号,抽奖结果,抽奖时间\r\n";
+    drawRecord.forEach(item=>{
+        csvContent += `${item.name},${item.staffId},${item.prizeName},${item.drawTime}\r\n`;
+    });
+    let blob = new Blob([csvContent],{type:"text/csv;charset=utf-8"});
+    let aTag = document.createElement("a");
+    aTag.href = URL.createObjectURL(blob);
+    aTag.download = `季度生日抽奖台账.csv`;
+    aTag.click();
+    alert("台账文件已下载，可用Excel直接打开编辑打印");
+}
+
+// 季度重置清空所有数据
+function resetSeasonData(){
+    if(!confirm("确认清空本季度所有抽奖记录、已抽取计数？清空后无法恢复！")) return;
+    localStorage.setItem(KEY_DATA,JSON.stringify([]));
+    localStorage.setItem(KEY_USED,JSON.stringify({top:0,second:0,third:0}));
+    location.reload();
+}
+</script>
+</body>
+</html>
